@@ -1,6 +1,8 @@
 # The example, run against the package as npm serves it, after a publish; run by hand. It installs
-# from pnpm-lock.yaml, takes the published package's own files from npm, holds no secret and no
-# environment, and publishes nothing. Each action is pinned by its commit, its version beside it.
+# the published version as a person does, with the TypeScript SDK and the AI SDK, each the newest
+# its range allows, into a folder outside the checkout, and runs the example's spec there, with
+# vitest at the version package.json pins. It holds no secret and no environment, and publishes
+# nothing. Each action is pinned by its commit, its version beside it.
 name: published
 
 on:
@@ -16,16 +18,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
       - name: Run the examples against the published package
         run: |
           version=$(node -p "require('./package.json').version")
-          mkdir published
-          npm pack "@xiphub/xipdrive-ai-sdk@$version" --pack-destination published
-          tar -xzf published/*.tgz -C published
-          PUBLISHED_PACKAGE="$PWD/published/package/dist/index.js" pnpm exec vitest run src/example.spec.ts
+          sdk=$(node -p "require('./package.json').peerDependencies['@xiphub/xipdrive-sdk']")
+          ai=$(node -p "require('./package.json').peerDependencies.ai")
+          vitest=$(node -p "require('./package.json').devDependencies.vitest")
+          folder="$RUNNER_TEMP/published"
+          mkdir -p "$folder/src"
+          cp -r examples vitest.config.ts "$folder"
+          cp -r src/example.spec.ts src/testing "$folder/src"
+          cd "$folder"
+          echo '{ "private": true, "type": "module" }' > package.json
+          npm install --ignore-scripts "@xiphub/xipdrive-ai-sdk@$version" \
+            "@xiphub/xipdrive-sdk@$sdk" "ai@$ai" "vitest@$vitest"
+          for name in ai @xiphub/xipdrive-sdk; do
+            test "$(find node_modules -path "*node_modules/$name/package.json" | wc -l)" -eq 1
+          done
+          PUBLISHED_PACKAGE="$PWD/node_modules/@xiphub/xipdrive-ai-sdk/dist/index.js" \
+            node_modules/.bin/vitest run src/example.spec.ts
