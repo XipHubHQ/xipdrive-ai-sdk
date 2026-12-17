@@ -129,7 +129,7 @@ async function textOf(download: Response): Promise<string | null> {
 }
 
 // The next bytes decoded, or the end where none are given; null where they aren't UTF-8.
-function decoded(decoder: TextDecoder, bytes?: Uint8Array): string | null {
+function decoded(decoder: InstanceType<typeof TextDecoder>, bytes?: Uint8Array): string | null {
   try {
     return decoder.decode(bytes, { stream: bytes !== undefined });
   } catch {
